@@ -6,23 +6,20 @@
  */
 size_t sf_va_vpn(sf_va_t va, unsigned level)
 {
-    (void)va;
-    (void)level;
-    return 0;
+    unsigned shift = SF_PAGE_SHIFT + level * SF_PT_INDEX_BITS;
+    return (size_t)((va >> shift) & (SF_PT_ENTRIES - 1));
 }
 
 /* Return the byte offset within a page (low 12 bits of the virtual address). */
 sf_va_t sf_va_page_offset(sf_va_t va)
 {
-    (void)va;
-    return 0;
+    return va & (SF_PAGE_SIZE - 1);
 }
 
 /* Return the page-aligned base address by clearing the page offset bits. */
 sf_va_t sf_va_page_base(sf_va_t va)
 {
-    (void)va;
-    return 0;
+    return va & ~((sf_va_t)SF_PAGE_SIZE - 1);
 }
 
 /* Return the size of virtual address space covered by one entry at the given
@@ -30,8 +27,7 @@ sf_va_t sf_va_page_base(sf_va_t va)
  */
 sf_va_t sf_va_level_span(unsigned level)
 {
-    (void)level;
-    return 0;
+    return (sf_va_t)SF_PAGE_SIZE << (level * SF_PT_INDEX_BITS);
 }
 
 /* Compute the byte offset in vm->data of a PTE within a page table frame.
@@ -39,45 +35,37 @@ sf_va_t sf_va_level_span(unsigned level)
  */
 sf_pa_t sf_pte_address(sf_frame_t table, size_t index)
 {
-    (void)table;
-    (void)index;
-    return 0;
+    return (sf_pa_t)table * SF_PAGE_SIZE + index * sizeof(sf_pte_t);
 }
 
 /* Pack a frame number and flags into an sf_pte_t per the layout in pte.h. */
 sf_pte_t sf_pte_make(sf_frame_t frame, uint64_t flags)
 {
-    (void)frame;
-    (void)flags;
-    return 0;
+    return ((sf_pte_t)frame << SF_PTE_FRAME_SHIFT) | (flags & SF_PTE_FLAGS_MASK);
 }
 
 /* Extract the frame number from a PTE per the layout in pte.h. */
 sf_frame_t sf_pte_frame(sf_pte_t pte)
 {
-    (void)pte;
-    return 0;
+    return (sf_frame_t)(pte >> SF_PTE_FRAME_SHIFT);
 }
 
 /* Extract the flag bits (lower SF_PTE_FRAME_SHIFT bits) from a PTE. */
 uint64_t sf_pte_flags(sf_pte_t pte)
 {
-    (void)pte;
-    return 0;
+    return pte & SF_PTE_FLAGS_MASK;
 }
 
 /* Extract only the R/W/X permission bits from a PTE (does not include V bit). */
 uint64_t sf_pte_permissions(sf_pte_t pte)
 {
-    (void)pte;
-    return 0;
+    return pte & SF_PTE_PERMISSIONS;
 }
 
 /* Return true if the PTE has the Valid bit (SF_PTE_V) set. */
 bool sf_pte_is_present(sf_pte_t pte)
 {
-    (void)pte;
-    return false;
+    return (pte & SF_PTE_V) != 0;
 }
 
 /* Validate a permission bitset:
@@ -87,8 +75,10 @@ bool sf_pte_is_present(sf_pte_t pte)
  */
 bool sf_permissions_valid(uint64_t permissions)
 {
-    (void)permissions;
-    return false;
+    if (!permissions) return false;
+    if (permissions & ~SF_PTE_PERMISSIONS) return false;
+    if ((permissions & SF_PTE_W) && !(permissions & SF_PTE_R)) return false;
+    return true;
 }
 
 /* Map the access enum to the corresponding permission bit (R/W/X).
@@ -96,6 +86,10 @@ bool sf_permissions_valid(uint64_t permissions)
  */
 uint64_t sf_access_permission(sf_vm_access_t access)
 {
-    (void)access;
-    return 0;
+    switch (access) {
+        case SF_VM_ACCESS_READ:     return SF_PTE_R;
+        case SF_VM_ACCESS_WRITE:    return SF_PTE_W;
+        case SF_VM_ACCESS_EXECUTE:  return SF_PTE_X;
+        default:                    return 0;
+    }
 }
